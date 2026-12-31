@@ -7,17 +7,47 @@ description: Use when the user wants to find, read, write, save, or update notes
 
 Personal Obsidian vault workflow: locate relevant notes quickly, save new notes in the right folder with the standard naming convention, and keep project indexes current.
 
-## Vault Root (auto-detect by platform)
+## Vault Root (auto-detect, then verify)
 
-This skill is portable across machines. The path table is **hardcoded** (each platform lists its vault root below), but **which platform is current** is detected at runtime — read the system prompt's `Platform` field (`win32` / `darwin` / `linux`) and pick the matching row. **Do not pin a specific platform as "current" in this skill** — that defeats the portability.
+This skill is portable across machines. Never assume the vault root or the directory layout — resolve both at runtime and **verify them before reading or writing**.
 
-Path table (see `references/vault-paths.md` for the full list and conventions):
+1. Read the system prompt's `Platform` field (`win32` / `darwin` / `linux`) to know which platform is current. **Do not pin a specific platform as "current" in this skill** — that defeats the portability.
+2. Pick the candidate root from the table (full list in `references/vault-paths.md`):
+   - Windows: `D:/file/obsidian`
+   - macOS: `~/Documents/obsidian`
+   - Linux (incl. WSL): *TBD* — if a Windows drive is mounted, `D:/file/obsidian` maps to `/mnt/d/file/obsidian`
+3. **Verify the candidate before using it**: it must exist and contain both `INDEX.md` and `1_Projects/` (check with Glob/Read). A same-named empty folder is not the vault.
+4. If the candidate is missing or doesn't look like the vault, probe the other candidates / search for a directory containing `INDEX.md` + `1_Projects/`. If still not found, **ask the user for the vault root**. **Never create a vault or folder tree yourself** — guessing is how notes end up in the wrong place on a new machine.
 
-- Windows: `D:/file/obsidian/`
-- macOS: `~/Documents/obsidian/`
-- Linux: *TBD*
+Use `~` (or `$HOME`) where the platform supports it, and forward slashes in paths. All Read/Write/Glob/Grep calls into the vault must resolve from the verified root.
 
-All Read/Write/Glob/Grep calls into the vault must resolve from the detected platform's root. Shell-style `~` (or `$HOME`) is preferred over hard-coding the absolute path: keeps the skill portable across machines/usernames and avoids leaking the account name into prompts or logs. If the detected platform isn't in the table or the conventional path doesn't exist, ask the user before proceeding.
+## Vault directory structure (authoritative — do not guess or re-create)
+
+```
+<vault-root>/
+├── INDEX.md                       # Level-0 index: links ONLY to next-level indexes (project manifests)
+├── 1_Projects/
+│   └── <project>/                 # existing project folder (e.g. parts-logistics-transport-service)
+│       ├── manifest.md            # Level-1 index: links to notes of this project
+│       ├── designs/
+│       ├── sessions/
+│       ├── issues/
+│       ├── branches/
+│       └── docs/
+└── 3_Resources/
+    └── tech/
+        └── <topic>/               # e.g. poi/
+            └── YYYY-MM-DD-<title>.md
+```
+
+Hard rules:
+
+- **Content-type folders (`designs/`, `sessions/`, `issues/`, `branches/`, `docs/`) exist ONLY inside `1_Projects/<project>/`.** Never create them at the vault root or directly under `1_Projects/`.
+- **Full path for a project note:** `<vault-root>/1_Projects/<project>/<folder>/YYYY-MM-DD-<title>.md`
+- **Full path for a cross-project tech note:** `<vault-root>/3_Resources/tech/<topic>/YYYY-MM-DD-<title>.md`
+- **Project folder must already exist.** Match the existing folder name under `1_Projects/` (it is often the repo name). If the project isn't there, ask the user which folder to use — do not create a new project folder on your own.
+- `manifest.md` lives only in the project root, never in a subfolder. If it doesn't exist, ask the user before creating it.
+- **Before writing**, Glob the existing tree (e.g. `1_Projects/<project>/*`, `1_Projects/<project>/<folder>/*`) to confirm the real layout instead of assuming. If the observed layout differs from this tree, follow the observed layout and tell the user.
 
 ## Read — locate, don't dump
 
@@ -30,6 +60,8 @@ All Read/Write/Glob/Grep calls into the vault must resolve from the detected pla
 
 ### Folder placement (by content type)
 
+Paths below are **relative to `1_Projects/<project>/`** (except `3_Resources/tech/`), not to the vault root.
+
 | Folder               | Content                                                    |
 |----------------------|------------------------------------------------------------|
 | `designs/`           | 架构设计、方案决策                                          |
@@ -37,7 +69,7 @@ All Read/Write/Glob/Grep calls into the vault must resolve from the detected pla
 | `issues/`            | Bug、排查记录                                               |
 | `branches/`          | 分支相关上下文                                              |
 | `docs/`              | 其它项目文档                                                |
-| `3_Resources/tech/`  | 跨项目技术知识                                              |
+| `3_Resources/tech/`  | 跨项目技术知识（`<vault-root>/3_Resources/tech/<topic>/`）   |
 
 When a note could fit more than one folder, pick by primary signal:
 - Debugging / root-cause trace → `issues/`
@@ -67,6 +99,19 @@ Before creating a new note:
 Whenever you create or significantly change a project note, **synchronously update that project's `manifest.md`** with the new entry so the index stays useful. An out-of-date `manifest.md` defeats the read rules above.
 
 `manifest.md` is per-project and lives inside that project's folder. If it doesn't exist yet, **ask the user before creating it**.
+
+### Index layering — each index only links to the next level
+
+Indexes form a hierarchy. **A note is listed in exactly one index** (its nearest ancestor index). Do not record all vault files in the outermost index.
+
+| Index | Only links to | Must NOT contain |
+|---|---|---|
+| `<vault-root>/INDEX.md` (Level 0) | Next-level index files: one entry per project `[[1_Projects/<project>/manifest.md]]` (+ `3_Resources/tech/<topic>/` leaf notes/topic entries, which have no manifest) | Individual notes under `1_Projects/<project>/{designs,sessions,issues,branches,docs}/` |
+| `<vault-root>/1_Projects/<project>/manifest.md` (Level 1) | Notes directly under this project, grouped by folder (`designs/`, `sessions/`, …) | Notes belonging to other projects; another project's manifest entries |
+
+- When adding a note: update **only** the project's `manifest.md`, not the root `INDEX.md` (if the project already has a manifest entry there, it's already linked).
+- When adding a new project: add only its `manifest.md` link to root `INDEX.md`, not the project's notes.
+- Never create an extra index layer (e.g. per-subfolder index) unless the user asks.
 
 ## Write — content discipline (final state only)
 
@@ -106,8 +151,8 @@ The discussion process is transient session context. The implementer opening the
 
 ## Typical Flow
 
-- **Read:** Glob/Grep by directory or keyword → open project's `manifest.md` if scoped → open target files → stop.
-- **Write:** Check duplicates → pick folder by content type → build path `<vault-root>/<folder>/YYYY-MM-DD-<title>.md` → write → update `manifest.md` → report the written (or updated) path back.
+- **Read:** Verify vault root → Glob/Grep by directory or keyword → open project's `manifest.md` if scoped → open target files → stop.
+- **Write:** Verify vault root → confirm existing project folder under `1_Projects/<project>/` → check duplicates → pick folder by content type → build path `<vault-root>/1_Projects/<project>/<folder>/YYYY-MM-DD-<title>.md` (or `<vault-root>/3_Resources/tech/<topic>/...`) → write → update that project's `manifest.md` only → report the written (or updated) path back.
 
 ## References
 
