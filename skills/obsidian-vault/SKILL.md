@@ -106,6 +106,27 @@ Whenever you create or significantly change a project note, **synchronously upda
 
 `manifest.md` is per-project and lives inside that project's folder. If it doesn't exist yet, **ask the user before creating it**.
 
+### Manifest entry format — hard rule (must check before finishing)
+
+Every entry is exactly one line:
+
+```
+- [[<note-filename-without-.md>]] — <≤40 字符短描述> [<状态标签>]
+```
+
+- **Description after `—` must be ≤ 40 characters total** (including any status tag). Keep it a short phrase, not a summary.
+- One short phrase only. Status tag is optional, at most one, e.g. `[已解决]`, `[🟡 未解决]`.
+- **Forbidden in the description**: code/SQL/function names/backticks, file paths/line numbers, parameters/field names, numbers/data instances, multi-clause lists (`;` / `；` / `、`), explanations in parentheses, decision archaeology (`旧→新`, `推翻`, `已 supersede`), links to other notes (`[[...]]` inside description).
+- The note body holds all details. If a detail seems useful in the index, it belongs in the note body instead.
+- **Self-check before finishing**: after editing `manifest.md`, verify every changed entry's description length is ≤ 40; if over, rewrite it shorter (never truncate mid-sentence). Example check:
+
+```bash
+python -c "import re,sys; [print(len(d.strip()),l) for l in open(sys.argv[1],encoding='utf-8') if l.strip().startswith('- [[') for d in [re.search(r'\]\]\s*—\s*(.*)$',l).group(1)]] if len(d.strip())>40]" 1_Projects/<project>/manifest.md
+```
+
+Good: `- [[2026-09-16-登录退出DID改造设计]] — 登录退出 DID 改造全链路设计`
+Bad: `- [[2026-09-16-登录退出DID改造设计]] — a3-frontend / admin / 后端 ... 全部改造点 + 边界清单;DID sub 直接复用 ...`
+
 ### Index layering — each index only links to the next level
 
 Indexes form a hierarchy. **A note is listed in exactly one index** (its nearest ancestor index). Do not record all vault files in the outermost index.
