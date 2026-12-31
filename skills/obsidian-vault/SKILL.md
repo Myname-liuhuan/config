@@ -49,6 +49,12 @@ Hard rules:
 - `manifest.md` lives only in the project root, never in a subfolder. If it doesn't exist, ask the user before creating it.
 - **Before writing**, Glob the existing tree (e.g. `1_Projects/<project>/*`, `1_Projects/<project>/<folder>/*`) to confirm the real layout instead of assuming. If the observed layout differs from this tree, follow the observed layout and tell the user.
 
+## Git — initialize only
+
+- **Before writing a note**, check the configured vault path: if it has no note content (empty directory) or has no `.git` repository, **ask the user whether to run `git init`** to initialize version control. Do not run `git init` without confirmation.
+- **Do not commit after every note edit.** Git is only used to initialize a baseline snapshot; run `git add` / `git commit` only when the user explicitly asks.
+- If the vault already has `.git`, leave git alone (no auto-stage, no auto-commit).
+
 ## Read — locate, don't dump
 
 1. **Don't scan the full vault or read `INDEX.md` end-to-end.** Wastes context; doesn't answer the question.
@@ -152,7 +158,7 @@ The discussion process is transient session context. The implementer opening the
 ## Typical Flow
 
 - **Read:** Verify vault root → Glob/Grep by directory or keyword → open project's `manifest.md` if scoped → open target files → stop.
-- **Write:** Verify vault root → confirm existing project folder under `1_Projects/<project>/` → check duplicates → pick folder by content type → build path `<vault-root>/1_Projects/<project>/<folder>/YYYY-MM-DD-<title>.md` (or `<vault-root>/3_Resources/tech/<topic>/...`) → write → update that project's `manifest.md` only → report the written (or updated) path back.
+- **Write:** Verify vault root → if the path has no note content or no `.git`, ask whether to `git init` (no auto-commit) → confirm existing project folder under `1_Projects/<project>/` → check duplicates → pick folder by content type → build path `<vault-root>/1_Projects/<project>/<folder>/YYYY-MM-DD-<title>.md` (or `<vault-root>/3_Resources/tech/<topic>/...`) → write → update that project's `manifest.md` only → report the written (or updated) path back.
 
 ## References
 
